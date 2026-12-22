@@ -21,6 +21,7 @@ import { applyCollectionFilters } from '@/lib/filter-collection-view'
 import { mapImageUrl } from '@/lib/map-image-url'
 import { getCanonicalPageUrl, mapPageUrl } from '@/lib/map-page-url'
 import { searchNotion } from '@/lib/search-notion'
+import { stripListMarker } from '@/lib/strip-list-marker'
 import type * as types from '@/lib/types'
 import { useDarkMode } from '@/lib/use-dark-mode'
 
@@ -274,10 +275,10 @@ function expandCareerTimeline(): void {
     const descCell = descTd?.querySelector('.notion-simple-table-cell')
     if (!monthCell || !descCell) continue
 
-    // Split month column on newlines, strip leading "- "
+    // Split month column on newlines, strip leading "- " or "• "
     const monthLines = (monthCell.textContent ?? '')
       .split('\n')
-      .map((l) => l.replace(/^-\s*/, '').trim())
+      .map((l) => stripListMarker(l).trim())
       .filter(Boolean)
 
     const descLines = splitCellIntoLines(descCell)
@@ -336,17 +337,15 @@ function expandCareerTimeline(): void {
       emptyMidTd.className = monthTd?.className ?? ''
       emptyMidTd.appendChild(document.createElement('div'))
 
-      // Description cell — strip leading "- " from first text node
+      // Description cell — strip leading "- " or "• " from first text node
       const descNewTd = document.createElement('td')
       descNewTd.className = descTd?.className ?? ''
       const descDiv = document.createElement('div')
       descDiv.className = 'notion-simple-table-cell'
       const lineNodes = (descLines[i] ?? []).map((n) => n.cloneNode(true))
-      if (
-        lineNodes[0]?.nodeType === Node.TEXT_NODE &&
-        (lineNodes[0] as Text).data.startsWith('- ')
-      ) {
-        ;(lineNodes[0] as Text).data = (lineNodes[0] as Text).data.slice(2)
+      if (lineNodes[0]?.nodeType === Node.TEXT_NODE) {
+        const firstText = lineNodes[0] as Text
+        firstText.data = stripListMarker(firstText.data)
       }
       for (const node of lineNodes) descDiv.appendChild(node)
       descNewTd.appendChild(descDiv)
