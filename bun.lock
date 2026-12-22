@@ -43,6 +43,7 @@
     },
   },
   "patchedDependencies": {
+    "notion-utils@7.12.1": "patches/notion-utils@7.12.1.patch",
     "react-notion-x@7.12.1": "patches/react-notion-x@7.12.1.patch",
   },
   "packages": {

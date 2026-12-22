@@ -1,0 +1,13 @@
+diff --git a/build/index.js b/build/index.js
+index 2bd7264034e53d31d75ac8c14b107fe06197a55c..89cc881162fcc2c5034c09c6d781c4daa5c9c12c 100644
+--- a/build/index.js
++++ b/build/index.js
+@@ -259,7 +259,7 @@ function humanizeReadTime(time) {
+ //#region src/format-date.ts
+ const formatDate = (input, { month = "short" } = {}) => {
+ 	const date = new Date(input);
+-	return `${date.toLocaleString("en-US", { month })} ${date.getUTCDate()}, ${date.getUTCFullYear()}`;
++	return `${date.toLocaleString("en-US", { month, timeZone: "UTC" })} ${date.getUTCDate()}, ${date.getUTCFullYear()}`;
+ };
+ 
+ //#endregion
