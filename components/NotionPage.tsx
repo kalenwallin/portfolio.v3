@@ -52,7 +52,7 @@ const COLLECTION_VIEW_TAB_MAP: Record<string, { id: string; label: string }> = {
 
 // Built from a Notion table rather than a collection, so that each event doesn't
 // become a page of its own on the site.
-const EVENTS_TAB: Tab = { id: 'events', label: 'Upcoming Events' }
+const EVENTS_TAB: Tab = { id: 'events', label: 'Events' }
 
 const ABOUT_TAB: Tab = { id: 'about', label: 'About' }
 
@@ -127,12 +127,12 @@ function isHeadingBlock(type: string): boolean {
   )
 }
 
-/** The events section is a heading titled "Upcoming Events" and its table. */
+/** The events section is a heading titled "(Upcoming) Events" and its table. */
 function isEventsHeading(blockId: string, recordMap: ExtendedRecordMap) {
   const block = getBlockValue(recordMap.block[blockId]) as any
   return (
     isHeadingBlock(block?.type ?? '') &&
-    getTextContent(block.properties?.title).startsWith(EVENTS_TAB.label)
+    /^(Upcoming )?Events\b/.test(getTextContent(block.properties?.title))
   )
 }
 
