@@ -5,6 +5,9 @@ export default class MyDocument extends Document {
     return (
       <Html lang='en'>
         <Head>
+          {/* The site has its own dark mode. Dark Reader also rewrites inline SVGs
+              before React hydrates, which causes hydration mismatches. */}
+          <meta name='darkreader-lock' />
           <link
             rel='apple-touch-icon'
             sizes='180x180'

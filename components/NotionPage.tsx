@@ -13,6 +13,9 @@ import {
 import * as React from 'react'
 import BodyClassName from 'react-body-classname'
 import { type NotionComponents, NotionRenderer } from 'react-notion-x'
+// Not lazy-loaded: the default tab renders a collection, and a dynamic import
+// isn't ready on the first client render, which breaks hydration.
+import { Collection } from 'react-notion-x/third-party/collection'
 import * as config from '@/lib/config'
 import { applyCollectionFilters } from '@/lib/filter-collection-view'
 import { mapImageUrl } from '@/lib/map-image-url'
@@ -436,9 +439,6 @@ const Code = dynamic(() =>
   })
 )
 
-const Collection = dynamic(() =>
-  import('react-notion-x/third-party/collection').then((m) => m.Collection)
-)
 const Pdf = dynamic(
   () => import('react-notion-x/third-party/pdf').then((m) => m.Pdf),
   {
