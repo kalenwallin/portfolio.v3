@@ -8,7 +8,8 @@ import {
   formatDate,
   getBlockTitle,
   getBlockValue,
-  getPageProperty
+  getPageProperty,
+  getTextContent
 } from 'notion-utils'
 import * as React from 'react'
 import BodyClassName from 'react-body-classname'
@@ -26,6 +27,7 @@ import type * as types from '@/lib/types'
 import { useDarkMode } from '@/lib/use-dark-mode'
 
 import { CollapsiblePreamble } from './CollapsiblePreamble'
+import { EventsList } from './EventsList'
 import { Footer } from './Footer'
 import { Loading } from './Loading'
 import { NotionPageHeader } from './NotionPageHeader'
@@ -44,10 +46,13 @@ const COLLECTION_VIEW_TAB_MAP: Record<string, { id: string; label: string }> = {
   Featured: { id: 'featured', label: 'Featured' },
   Blog: { id: 'blog', label: 'Blog' },
   'Side Projects': { id: 'projects', label: 'Projects' },
-  Talk: { id: 'talks', label: 'Talks' },
   School: { id: 'school', label: 'School' },
   Work: { id: 'work', label: 'Work' }
 }
+
+// Built from a Notion table rather than a collection, so that each event doesn't
+// become a page of its own on the site.
+const EVENTS_TAB: Tab = { id: 'events', label: 'Upcoming Events' }
 
 const ABOUT_TAB: Tab = { id: 'about', label: 'About' }
 
@@ -59,13 +64,13 @@ const ALL_TABS: Tab[] = [
   { id: 'projects', label: 'Projects' },
   { id: 'work', label: 'Work' },
   { id: 'blog', label: 'Blog' },
-  { id: 'talks', label: 'Talks' },
+  EVENTS_TAB,
   { id: 'school', label: 'School' },
   ABOUT_TAB
 ]
 
 // Tabs whose intro paragraph collapses on narrower screens
-const COLLAPSIBLE_PREAMBLE_TABS = new Set(['work', 'talks'])
+const COLLAPSIBLE_PREAMBLE_TABS = new Set(['work', EVENTS_TAB.id])
 
 /** Returns a copy of recordMap with the root block's content replaced. */
 function sliceRecordMap(
@@ -122,15 +127,26 @@ function isHeadingBlock(type: string): boolean {
   )
 }
 
+/** The events section is a heading titled "Upcoming Events" and its table. */
+function isEventsHeading(blockId: string, recordMap: ExtendedRecordMap) {
+  const block = getBlockValue(recordMap.block[blockId]) as any
+  return (
+    isHeadingBlock(block?.type ?? '') &&
+    getTextContent(block.properties?.title).startsWith(EVENTS_TAB.label)
+  )
+}
+
 /**
  * Splits the root block's content array into:
  *   - aboutBlockIds: blocks not belonging to any tab section
- *   - collectionViewBlocks: { blockId, tabId, leaderBlockIds }[] for each tab
+ *   - tabBlocks: { blockId, tabId, leaderBlockIds }[] for each tab
  *
  * A "tab section" is detected by finding a heading block where:
- *   - the next collection_view encountered is a matched (tab) collection, AND
+ *   - the next collection_view encountered is a matched (tab) collection, or
+ *     the next table when it's the events heading, AND
  *   - no other heading block appears between them.
- * All blocks from that heading through the collection form the tab's content.
+ * All blocks from that heading through the collection or table form the tab's
+ * content.
  * Everything else (before the first section, after the last, trailing blocks)
  * goes into the About tab.
  *
@@ -141,7 +157,7 @@ function buildTabSections(
   rootBlockId: string
 ): {
   aboutBlockIds: string[]
-  collectionViewBlocks: Array<{
+  tabBlocks: Array<{
     blockId: string
     tabId: string
     leaderBlockIds: string[]
@@ -151,10 +167,10 @@ function buildTabSections(
   const content: string[] = rootBlock?.content ?? []
   if (!content.length) return null
 
-  // Find all tab section ranges: [startPos, collectionPos, tabId]
+  // Find all tab section ranges: [startPos, endPos, tabId]
   const sectionRanges: Array<{
     start: number
-    collectionPos: number
+    end: number
     tabId: string
   }> = []
 
@@ -162,28 +178,29 @@ function buildTabSections(
     const blockType =
       (getBlockValue(recordMap.block[content[i]!]) as any)?.type ?? ''
     if (!isHeadingBlock(blockType)) continue
+    const isEvents = isEventsHeading(content[i]!, recordMap)
 
-    // Look ahead for the next collection_view, stopping at another heading
-    let foundCollection: { pos: number; tabId: string } | null = null
+    // Look ahead for the section's last block, stopping at another heading
+    let found: { pos: number; tabId: string } | null = null
     for (let j = i + 1; j < content.length; j++) {
       const jType =
         (getBlockValue(recordMap.block[content[j]!]) as any)?.type ?? ''
+      if (isEvents && jType === 'table') {
+        found = { pos: j, tabId: EVENTS_TAB.id }
+        break
+      }
       if (jType === 'collection_view') {
         const tabInfo = getTabForCollectionBlock(content[j]!, recordMap)
-        if (tabInfo) foundCollection = { pos: j, tabId: tabInfo.id }
+        if (tabInfo) found = { pos: j, tabId: tabInfo.id }
         break // stop at first collection regardless
       }
       if (isHeadingBlock(jType)) break // intervening heading → not a section start
     }
 
-    if (foundCollection) {
-      sectionRanges.push({
-        start: i,
-        collectionPos: foundCollection.pos,
-        tabId: foundCollection.tabId
-      })
+    if (found) {
+      sectionRanges.push({ start: i, end: found.pos, tabId: found.tabId })
       // Skip ahead past this section so we don't double-count inner headings
-      i = foundCollection.pos
+      i = found.pos
     }
   }
 
@@ -192,20 +209,20 @@ function buildTabSections(
   // Build a set of positions belonging to tab sections
   const tabPositions = new Set<number>()
   for (const r of sectionRanges) {
-    for (let k = r.start; k <= r.collectionPos; k++) tabPositions.add(k)
+    for (let k = r.start; k <= r.end; k++) tabPositions.add(k)
   }
 
   // About = all positions not in any tab section
   const aboutBlockIds = content.filter((_, i) => !tabPositions.has(i))
 
-  // Tab sections: leaderBlockIds = heading + text before the collection
-  const collectionViewBlocks = sectionRanges.map((r) => ({
-    blockId: content[r.collectionPos]!,
+  // Tab sections: leaderBlockIds = heading + text before the last block
+  const tabBlocks = sectionRanges.map((r) => ({
+    blockId: content[r.end]!,
     tabId: r.tabId,
-    leaderBlockIds: content.slice(r.start, r.collectionPos)
+    leaderBlockIds: content.slice(r.start, r.end)
   }))
 
-  return { aboutBlockIds, collectionViewBlocks }
+  return { aboutBlockIds, tabBlocks }
 }
 
 // -----------------------------------------------------------------------------
@@ -569,20 +586,24 @@ export function NotionPage({
     if (activeTab === ABOUT_TAB.id) {
       return sliceRecordMap(recordMap, rootId, tabSections.aboutBlockIds)
     }
-    const cvBlock = tabSections.collectionViewBlocks.find(
-      (b) => b.tabId === activeTab
-    )
-    if (!cvBlock) return sliceRecordMap(recordMap, rootId, [])
+    const tabBlock = tabSections.tabBlocks.find((b) => b.tabId === activeTab)
+    if (!tabBlock) return sliceRecordMap(recordMap, rootId, [])
     return sliceRecordMap(recordMap, rootId, [
-      ...cvBlock.leaderBlockIds,
-      cvBlock.blockId
+      ...tabBlock.leaderBlockIds,
+      // EventsList renders the events table
+      ...(activeTab === EVENTS_TAB.id ? [] : [tabBlock.blockId])
     ])
   }, [isRootPage, tabSections, recordMap, activeTab])
+
+  const eventsTableId =
+    activeTab === EVENTS_TAB.id
+      ? tabSections?.tabBlocks.find((b) => b.tabId === activeTab)?.blockId
+      : undefined
 
   // The active tab's intro paragraph, if it collapses on narrower screens
   const preambleId = React.useMemo(() => {
     if (!COLLAPSIBLE_PREAMBLE_TABS.has(activeTab)) return undefined
-    return tabSections?.collectionViewBlocks
+    return tabSections?.tabBlocks
       .find((b) => b.tabId === activeTab)
       ?.leaderBlockIds.find((id) => {
         const leader = getBlockValue(recordMap?.block[id]) as any
@@ -718,6 +739,11 @@ export function NotionPage({
           ) : undefined
         }
         pageTitle={isRootPage && tabSections ? null : undefined}
+        pageFooter={
+          eventsTableId ? (
+            <EventsList recordMap={recordMap} tableId={eventsTableId} />
+          ) : undefined
+        }
         footer={<Footer />}
       />
 
