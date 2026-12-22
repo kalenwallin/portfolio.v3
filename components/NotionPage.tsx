@@ -47,14 +47,17 @@ const COLLECTION_VIEW_TAB_MAP: Record<string, { id: string; label: string }> = {
 
 const ABOUT_TAB: Tab = { id: 'about', label: 'About' }
 
+// Shown when the URL has no (or an unknown) tab hash
+const DEFAULT_TAB: Tab = { id: 'featured', label: 'Featured' }
+
 const ALL_TABS: Tab[] = [
-  ABOUT_TAB,
-  { id: 'featured', label: 'Featured' },
+  DEFAULT_TAB,
   { id: 'projects', label: 'Projects' },
   { id: 'work', label: 'Work' },
   { id: 'blog', label: 'Blog' },
   { id: 'talks', label: 'Talks' },
-  { id: 'school', label: 'School' }
+  { id: 'school', label: 'School' },
+  ABOUT_TAB
 ]
 
 // Tabs whose intro paragraph collapses on narrower screens
@@ -530,7 +533,7 @@ export function NotionPage({
 
   // Tab state — driven by URL hash for linkability
   const isRootPage = pageId === site?.rootNotionPageId
-  const [activeTab, setActiveTab] = React.useState<string>(ABOUT_TAB.id)
+  const [activeTab, setActiveTab] = React.useState<string>(DEFAULT_TAB.id)
 
   // Sync tab from URL hash on mount and on hash changes
   React.useEffect(() => {
@@ -538,7 +541,7 @@ export function NotionPage({
     const syncHash = () => {
       const hash = window.location.hash.replace('#', '')
       const match = ALL_TABS.find((t) => t.id === hash)
-      setActiveTab(match ? match.id : ABOUT_TAB.id)
+      setActiveTab(match ? match.id : DEFAULT_TAB.id)
     }
     syncHash()
     window.addEventListener('hashchange', syncHash)
