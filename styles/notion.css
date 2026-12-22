@@ -726,3 +726,28 @@
   text-align: right;
   padding: 0 16px 0 0 !important;
 }
+
+/* Collection card cover ⇄ page cover morph (see the react-notion-x patch) */
+::view-transition-group(.page-cover-morph) {
+  animation-duration: 400ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 1;
+}
+
+/* The two covers have different aspect ratios, so crop rather than stretch */
+::view-transition-old(.page-cover-morph),
+::view-transition-new(.page-cover-morph) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  overflow: clip;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

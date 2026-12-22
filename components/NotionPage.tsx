@@ -34,6 +34,7 @@ import { NotionPageHeader } from './NotionPageHeader'
 import { Page404 } from './Page404'
 import { PageAside } from './PageAside'
 import { PageHead } from './PageHead'
+import { PageLink } from './PageLink'
 import { PageTabs, type Tab } from './PageTabs'
 import styles from './styles.module.css'
 
@@ -73,6 +74,13 @@ const ALL_TABS: Tab[] = [
 
 // Tabs whose intro paragraph collapses on narrower screens
 const COLLAPSIBLE_PREAMBLE_TABS = new Set(['work', EVENTS_TAB.id])
+
+function getTabIdFromHash(): string {
+  const hash = window.location.hash.replace('#', '')
+  return ALL_TABS.find((t) => t.id === hash)?.id ?? DEFAULT_TAB.id
+}
+
+const subscribeToNothing = () => () => {}
 
 /** Returns a copy of recordMap with the root block's content replaced. */
 function sliceRecordMap(
@@ -518,6 +526,7 @@ const propertyTextValue = (
 const notionRendererComponents: Partial<NotionComponents> = {
   nextImage: Image,
   nextLink: Link,
+  PageLink,
   Code,
   Collection,
   Pdf,
@@ -551,15 +560,26 @@ export function NotionPage({
 
   // Tab state — driven by URL hash for linkability
   const isRootPage = pageId === site?.rootNotionPageId
-  const [activeTab, setActiveTab] = React.useState<string>(DEFAULT_TAB.id)
+  // False only while hydrating, when the tab has to match the server's
+  const canReadHash = React.useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false
+  )
+  // Going back to a tab renders it right away, so that its card can morph and
+  // the scroll position can be restored
+  const [activeTab, setActiveTab] = React.useState<string>(() =>
+    isRootPage && canReadHash ? getTabIdFromHash() : DEFAULT_TAB.id
+  )
 
   // Sync tab from URL hash on mount and on hash changes
   React.useEffect(() => {
     if (!isRootPage) return
+    const { pathname } = window.location
     const syncHash = () => {
-      const hash = window.location.hash.replace('#', '')
-      const match = ALL_TABS.find((t) => t.id === hash)
-      setActiveTab(match ? match.id : DEFAULT_TAB.id)
+      // Going back or forward to another page also fires hashchange
+      if (window.location.pathname !== pathname) return
+      setActiveTab(getTabIdFromHash())
     }
     syncHash()
     window.addEventListener('hashchange', syncHash)

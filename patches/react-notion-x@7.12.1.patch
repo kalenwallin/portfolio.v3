@@ -1,5 +1,5 @@
 diff --git a/build/src-B3i0Klwz.js b/build/src-B3i0Klwz.js
-index 8731039fb87a0065ba934fd6f733207d569dbdab..c7c4ea840770bce49c83e7230e413a26af6da006 100644
+index 8731039fb87a0065ba934fd6f733207d569dbdab..2b2bba9455905eac37946a4915481280c5eb009b 100644
 --- a/build/src-B3i0Klwz.js
 +++ b/build/src-B3i0Klwz.js
 @@ -586,9 +586,15 @@ function Asset({ block, zoomable = true, children }) {
@@ -39,3 +39,74 @@ index 8731039fb87a0065ba934fd6f733207d569dbdab..c7c4ea840770bce49c83e7230e413a26
  			if (!query.trim()) {
  				this.setState({
  					isLoading: false,
+@@ -1942,8 +1947,13 @@ function Search({ block, search, title = "Search" }) {
+ 
+ //#endregion
+ //#region src/next.tsx
++// The provider wraps the image component on every render. Reuse the wrapper, since
++// a new component type remounts every image, which cancels cover transitions.
++const wrappedNextImages = /* @__PURE__ */ new WeakMap();
+ const wrapNextImage = (NextImage) => {
+-	return React.memo(function ReactNotionXNextImage({ src, alt, width, height, className, fill, ...rest }) {
++	const cached = wrappedNextImages.get(NextImage);
++	if (cached) return cached;
++	const wrapped = React.memo(function ReactNotionXNextImage({ src, alt, width, height, className, fill, ...rest }) {
+ 		if (fill === "undefined") fill = !(width && height);
+ 		return /* @__PURE__ */ jsx(NextImage, {
+ 			className,
+@@ -1955,6 +1965,8 @@ const wrapNextImage = (NextImage) => {
+ 			...rest
+ 		});
+ 	}, isEqual);
++	wrappedNextImages.set(NextImage, wrapped);
++	return wrapped;
+ };
+ const wrapNextLegacyImage = (NextLegacyImage) => {
+ 	return React.memo(function ReactNotionXNextLegacyImage({ src, alt, width, height, className, style, layout, ...rest }) {
+@@ -2700,13 +2712,20 @@ function Block$1(props) {
+ 								children: [
+ 									hasPageCover && (pageCover !== null && pageCover !== void 0 ? pageCover : /* @__PURE__ */ jsx("div", {
+ 										className: "notion-page-cover-wrapper",
+-										children: /* @__PURE__ */ jsx(LazyImage, {
+-											src: mapImageUrl(page_cover, block),
+-											alt: getTextContent(properties === null || properties === void 0 ? void 0 : properties.title),
+-											priority: true,
+-											className: "notion-page-cover",
+-											style: pageCoverStyle
+-										})
++										// Morphs from the page's collection card cover, which shares
++										// this name. Keyed so that moving between pages remounts it.
++										children: /* @__PURE__ */ jsx(React.ViewTransition, {
++											name: `page-cover-${block.id}`,
++											share: "page-cover-morph",
++											default: "none",
++											children: /* @__PURE__ */ jsx(LazyImage, {
++												src: mapImageUrl(page_cover, block),
++												alt: getTextContent(properties === null || properties === void 0 ? void 0 : properties.title),
++												priority: true,
++												className: "notion-page-cover",
++												style: pageCoverStyle
++											})
++										}, block.id)
+ 									})),
+ 									/* @__PURE__ */ jsxs("main", {
+ 										className: cs("notion-page", hasPageCover ? "notion-page-has-cover" : "notion-page-no-cover", page_icon ? "notion-page-has-icon" : "notion-page-no-icon", isPageIconUrl ? "notion-page-has-image-icon" : "notion-page-has-text-icon", "notion-full-page", page_full_width && "notion-full-width", page_small_text && "notion-small-text", bodyClassName),
+diff --git a/build/third-party/collection.js b/build/third-party/collection.js
+index 70d7afd178d8240443cd769582a0b561688a7db6..7323b39dd8238c5a7189b898290f625cc1f3609b 100644
+--- a/build/third-party/collection.js
++++ b/build/third-party/collection.js
+@@ -4647,7 +4647,13 @@ function CollectionCard({ collection, block, cover, coverSize, coverAspect, prop
+ 	if (linkProperties && linkProperties.length > 0 && linkProperties[0].length > 0 && linkProperties[0][0].length > 0) url = linkProperties[0][0][0];
+ 	const innerCard = /* @__PURE__ */ jsxs(Fragment, { children: [(coverContent || (cover === null || cover === void 0 ? void 0 : cover.type) !== "none") && /* @__PURE__ */ jsx("div", {
+ 		className: "notion-collection-card-cover",
+-		children: coverContent
++		// Morphs into the page's cover, which shares this name
++		children: /* @__PURE__ */ jsx(React.ViewTransition, {
++			name: `page-cover-${block.id}`,
++			share: "page-cover-morph",
++			default: "none",
++			children: coverContent
++		})
+ 	}), /* @__PURE__ */ jsxs("div", {
+ 		className: "notion-collection-card-body",
+ 		children: [/* @__PURE__ */ jsx("div", {

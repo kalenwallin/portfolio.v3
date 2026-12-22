@@ -4,6 +4,10 @@
 export default {
   staticPageGenerationTimeout: 300,
   allowedDevOrigins: ['100.72.51.81', 'macbook-pro.tail22344d.ts.net'],
+  experimental: {
+    // Restore the scroll position when going back from a page to its card
+    scrollRestoration: true
+  },
   images: {
     unoptimized: true,
     remotePatterns: [
