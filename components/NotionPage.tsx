@@ -49,7 +49,8 @@ const COLLECTION_VIEW_TAB_MAP: Record<string, { id: string; label: string }> = {
   Featured: { id: 'featured', label: 'Featured' },
   Blog: { id: 'blog', label: 'Blog' },
   'Side Projects': { id: 'projects', label: 'Projects' },
-  School: { id: 'school', label: 'School' },
+  // Shares the Projects tab, below the side projects
+  School: { id: 'projects', label: 'Projects' },
   Work: { id: 'work', label: 'Work' }
 }
 
@@ -67,8 +68,7 @@ const ALL_TABS: Tab[] = [
   EVENTS_TAB,
   { id: 'work', label: 'Work' },
   { id: 'blog', label: 'Blog' },
-  ABOUT_TAB,
-  { id: 'school', label: 'School' }
+  ABOUT_TAB
 ]
 
 // Tabs whose intro paragraph collapses on narrower screens
@@ -588,13 +588,15 @@ export function NotionPage({
     if (activeTab === ABOUT_TAB.id) {
       return sliceRecordMap(recordMap, rootId, tabSections.aboutBlockIds)
     }
-    const tabBlock = tabSections.tabBlocks.find((b) => b.tabId === activeTab)
-    if (!tabBlock) return sliceRecordMap(recordMap, rootId, [])
-    return sliceRecordMap(recordMap, rootId, [
-      ...tabBlock.leaderBlockIds,
-      // EventsList renders the events table
-      ...(activeTab === EVENTS_TAB.id ? [] : [tabBlock.blockId])
-    ])
+    // A tab can hold several sections, shown in their Notion order
+    const contentIds = tabSections.tabBlocks
+      .filter((b) => b.tabId === activeTab)
+      .flatMap((b) => [
+        ...b.leaderBlockIds,
+        // EventsList renders the events table
+        ...(activeTab === EVENTS_TAB.id ? [] : [b.blockId])
+      ])
+    return sliceRecordMap(recordMap, rootId, contentIds)
   }, [isRootPage, tabSections, recordMap, activeTab])
 
   const eventsTableId =
