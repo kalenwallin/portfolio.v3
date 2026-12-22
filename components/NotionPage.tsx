@@ -40,9 +40,12 @@ import styles from './styles.module.css'
 // ---------------------------------------------------------------------------
 // Tab configuration
 // Mapping from Notion collection_view name → tab label + id.
-// Collection views whose names aren't listed here are excluded from tabs.
+// Collection views whose names aren't listed here are excluded from tabs, and
+// their sections fall through to About.
 // ---------------------------------------------------------------------------
 const COLLECTION_VIEW_TAB_MAP: Record<string, { id: string; label: string }> = {
+  // Has no tab in ALL_TABS, so listing it here just keeps it out of About. The
+  // Notion section has to stay, since it holds the Posts database.
   Featured: { id: 'featured', label: 'Featured' },
   Blog: { id: 'blog', label: 'Blog' },
   'Side Projects': { id: 'projects', label: 'Projects' },
@@ -57,16 +60,15 @@ const EVENTS_TAB: Tab = { id: 'events', label: 'Events' }
 const ABOUT_TAB: Tab = { id: 'about', label: 'About' }
 
 // Shown when the URL has no (or an unknown) tab hash
-const DEFAULT_TAB: Tab = { id: 'featured', label: 'Featured' }
+const DEFAULT_TAB: Tab = { id: 'projects', label: 'Projects' }
 
 const ALL_TABS: Tab[] = [
   DEFAULT_TAB,
-  { id: 'projects', label: 'Projects' },
+  EVENTS_TAB,
   { id: 'work', label: 'Work' },
   { id: 'blog', label: 'Blog' },
-  EVENTS_TAB,
-  { id: 'school', label: 'School' },
-  ABOUT_TAB
+  ABOUT_TAB,
+  { id: 'school', label: 'School' }
 ]
 
 // Tabs whose intro paragraph collapses on narrower screens
