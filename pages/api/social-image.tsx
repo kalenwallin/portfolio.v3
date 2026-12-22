@@ -63,27 +63,6 @@ export default async function OGImage(req: NextRequest) {
           }}
         />
       )}
-
-      <div
-        style={{
-          position: 'relative',
-          width: 900,
-          height: 465,
-          display: 'flex',
-          backgroundColor: '#1F2027'
-        }}
-      >
-        {pageInfo.image && (
-          <img
-            src={pageInfo.image}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover'
-            }}
-          />
-        )}
-      </div>
     </div>,
     {
       width: 1200,
