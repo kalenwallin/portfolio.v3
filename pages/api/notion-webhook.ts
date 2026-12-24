@@ -132,8 +132,8 @@ async function refreshSite(
 ) {
   // A content edit only changes that page's own route. New, moved, deleted, or
   // retitled pages and database changes can change URLs and listings, so those
-  // rebuild. A page that isn't part of the current build (e.g. just created)
-  // 404s on revalidation, which also falls back to a rebuild.
+  // rebuild. A page that isn't part of the current build (e.g. just published) is
+  // rendered on demand, and edits to a private one only refresh its 404.
   const pageId = payload.entity?.type === 'page' ? payload.entity.id : undefined
   if (
     payload.type === 'page.content_updated' &&

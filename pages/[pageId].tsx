@@ -2,9 +2,12 @@ import type { GetStaticProps } from 'next'
 
 import { NotionPage } from '@/components/NotionPage'
 import { domain, pageUrlOverrides } from '@/lib/config'
-import { getSiteMap } from '@/lib/get-site-map'
+import { getSiteMap, getSiteMetadata } from '@/lib/get-site-map'
 import { resolveNotionPage } from '@/lib/resolve-notion-page'
 import type { PageProps, Params } from '@/lib/types'
+
+// Recheck soon, so a post visited just before it's published doesn't stay a 404
+const NOT_FOUND = { notFound: true, revalidate: 10 } as const
 
 export const getStaticProps: GetStaticProps<PageProps, Params> = async (
   context
@@ -12,7 +15,18 @@ export const getStaticProps: GetStaticProps<PageProps, Params> = async (
   const rawPageId = context.params?.pageId as string
 
   try {
+    // Paths that weren't built are rendered on demand, so only allow the ones a
+    // build would include. Notion page IDs also resolve, even for private posts.
+    const { canonicalPageMap } = await getSiteMetadata()
+    if (
+      !Object.hasOwn(canonicalPageMap, rawPageId) &&
+      !Object.hasOwn(pageUrlOverrides, rawPageId)
+    ) {
+      return NOT_FOUND
+    }
+
     const props = await resolveNotionPage(domain, rawPageId)
+    if (props.error?.statusCode === 404) return NOT_FOUND
 
     return { props }
   } catch (err) {
@@ -38,7 +52,8 @@ export async function getStaticPaths() {
 
   const staticPaths = {
     paths: allPageIds.map((pageId) => ({ params: { pageId } })),
-    fallback: false
+    // Posts are listed as soon as they're published, before the rebuild finishes
+    fallback: 'blocking' as const
   }
 
   return staticPaths

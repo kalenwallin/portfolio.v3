@@ -13,6 +13,7 @@ import { contentCache } from '../lib/cache'
 import { rootNotionPageId } from '../lib/config'
 import { getSiteMetadata } from '../lib/get-site-map'
 import { notion } from '../lib/notion-api'
+import { getStaticPaths, getStaticProps } from '../pages/[pageId]'
 import notionFile from '../pages/api/notion-file/[...path]'
 import webhook from '../pages/api/notion-webhook'
 import search from '../pages/api/search-notion'
@@ -349,5 +350,83 @@ test("file route redirects to a reused signed URL for this site's uploads only",
   } finally {
     notion.getBlocks = originalGetBlocks
     notion.getSignedFileUrls = originalGetSignedFileUrls
+  }
+})
+
+test('pages missing from the build render on demand unless they are private', async () => {
+  const original = notion.getPage
+  const rootId = idToUuid(rootNotionPageId)!
+  const collectionId = randomUUID()
+  const postId = randomUUID()
+  let isPublic = false
+
+  notion.getPage = async (requestedId) => {
+    const blocks: Record<string, any> = {
+      [rootId]: {
+        value: {
+          id: rootId,
+          type: 'page',
+          properties: { title: [['Home']] }
+        }
+      },
+      [postId]: {
+        value: {
+          id: postId,
+          type: 'page',
+          parent_table: 'collection',
+          parent_id: collectionId,
+          properties: {
+            title: [['New post']],
+            public: [[isPublic ? 'Yes' : 'No']]
+          }
+        }
+      }
+    }
+    const id = idToUuid(requestedId)!
+    return {
+      block: { [id]: blocks[id], ...blocks },
+      collection: {
+        [collectionId]: {
+          value: {
+            id: collectionId,
+            parent_id: rootId,
+            parent_table: 'block',
+            schema: {
+              title: { name: 'Name', type: 'title' },
+              public: { name: 'Public', type: 'checkbox' }
+            }
+          }
+        }
+      },
+      collection_query: {},
+      collection_view: {},
+      notion_user: {},
+      signed_urls: {}
+    } as unknown as ExtendedRecordMap
+  }
+  const render = (pageId: string) =>
+    getStaticProps({ params: { pageId } }) as Promise<any>
+  const notFound = { notFound: true, revalidate: 10 }
+
+  try {
+    await contentCache.invalidate()
+    assert.equal((await getStaticPaths()).fallback, 'blocking')
+    for (const path of [
+      'new-post',
+      postId,
+      postId.replaceAll('-', ''),
+      'nope',
+      'constructor'
+    ]) {
+      assert.deepEqual(await render(path), notFound, path)
+    }
+
+    isPublic = true
+    await contentCache.invalidate()
+    assert.equal((await render('new-post')).props.pageId, postId)
+    assert.deepEqual(await render(postId), notFound)
+  } finally {
+    notion.getPage = original
+    await contentCache.invalidate()
   }
 })
