@@ -1,11 +1,8 @@
 import cs from 'classnames'
 
-import styles from './PageTabs.module.css'
+import type { Tab } from '@/lib/page-sections'
 
-export interface Tab {
-  id: string
-  label: string
-}
+import styles from './PageTabs.module.css'
 
 interface PageTabsProps {
   tabs: Tab[]

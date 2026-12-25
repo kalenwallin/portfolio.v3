@@ -8,8 +8,7 @@ import {
   formatDate,
   getBlockTitle,
   getBlockValue,
-  getPageProperty,
-  getTextContent
+  getPageProperty
 } from 'notion-utils'
 import * as React from 'react'
 import BodyClassName from 'react-body-classname'
@@ -21,6 +20,13 @@ import * as config from '@/lib/config'
 import { applyCollectionFilters } from '@/lib/filter-collection-view'
 import { mapImageUrl } from '@/lib/map-image-url'
 import { getCanonicalPageUrl, mapPageUrl } from '@/lib/map-page-url'
+import {
+  ABOUT_TAB,
+  ALL_TABS,
+  buildTabSections,
+  DEFAULT_TAB,
+  EVENTS_TAB
+} from '@/lib/page-sections'
 import { searchNotion } from '@/lib/search-notion'
 import { stripListMarker } from '@/lib/strip-list-marker'
 import type * as types from '@/lib/types'
@@ -35,42 +41,8 @@ import { Page404 } from './Page404'
 import { PageAside } from './PageAside'
 import { PageHead } from './PageHead'
 import { PageLink } from './PageLink'
-import { PageTabs, type Tab } from './PageTabs'
+import { PageTabs } from './PageTabs'
 import styles from './styles.module.css'
-
-// ---------------------------------------------------------------------------
-// Tab configuration
-// Mapping from Notion collection_view name → tab label + id.
-// Collection views whose names aren't listed here are excluded from tabs, and
-// their sections fall through to About.
-// ---------------------------------------------------------------------------
-const COLLECTION_VIEW_TAB_MAP: Record<string, { id: string; label: string }> = {
-  // Has no tab in ALL_TABS, so listing it here just keeps it out of About. The
-  // Notion section has to stay, since it holds the Posts database.
-  Featured: { id: 'featured', label: 'Featured' },
-  Blog: { id: 'blog', label: 'Blog' },
-  'Side Projects': { id: 'projects', label: 'Projects' },
-  // Shares the Projects tab, below the side projects
-  School: { id: 'projects', label: 'Projects' },
-  Work: { id: 'work', label: 'Work' }
-}
-
-// Built from a Notion table rather than a collection, so that each event doesn't
-// become a page of its own on the site.
-const EVENTS_TAB: Tab = { id: 'events', label: 'Events' }
-
-const ABOUT_TAB: Tab = { id: 'about', label: 'About' }
-
-// Shown when the URL has no (or an unknown) tab hash
-const DEFAULT_TAB: Tab = { id: 'projects', label: 'Projects' }
-
-const ALL_TABS: Tab[] = [
-  DEFAULT_TAB,
-  EVENTS_TAB,
-  { id: 'work', label: 'Work' },
-  { id: 'blog', label: 'Blog' },
-  ABOUT_TAB
-]
 
 // Tabs whose intro paragraph collapses on narrower screens
 const COLLAPSIBLE_PREAMBLE_TABS = new Set(['work', EVENTS_TAB.id])
@@ -109,130 +81,6 @@ function sliceRecordMap(
     ...recordMap,
     block: { ...recordMap.block, [rootBlockId]: patchedEntry }
   }
-}
-
-/**
- * Returns the tab info for a collection_view block, or undefined if unmatched.
- */
-function getTabForCollectionBlock(
-  blockId: string,
-  recordMap: ExtendedRecordMap
-): { id: string; label: string } | undefined {
-  const v = getBlockValue(recordMap.block[blockId]) as any
-  if (v?.type !== 'collection_view') return undefined
-  for (const viewId of v?.view_ids ?? []) {
-    const vv = getBlockValue(recordMap.collection_view?.[viewId] as any) as any
-    const info = COLLECTION_VIEW_TAB_MAP[vv?.name ?? '']
-    if (info) return info
-  }
-  return undefined
-}
-
-function isHeadingBlock(type: string): boolean {
-  return (
-    type === 'header' ||
-    type === 'sub_header' ||
-    type === 'sub_sub_header' ||
-    type.startsWith('heading_')
-  )
-}
-
-/** The events section is a heading titled "(Upcoming) Events" and its table. */
-function isEventsHeading(blockId: string, recordMap: ExtendedRecordMap) {
-  const block = getBlockValue(recordMap.block[blockId]) as any
-  return (
-    isHeadingBlock(block?.type ?? '') &&
-    /^(Upcoming )?Events\b/.test(getTextContent(block.properties?.title))
-  )
-}
-
-/**
- * Splits the root block's content array into:
- *   - aboutBlockIds: blocks not belonging to any tab section
- *   - tabBlocks: { blockId, tabId, leaderBlockIds }[] for each tab
- *
- * A "tab section" is detected by finding a heading block where:
- *   - the next collection_view encountered is a matched (tab) collection, or
- *     the next table when it's the events heading, AND
- *   - no other heading block appears between them.
- * All blocks from that heading through the collection or table form the tab's
- * content.
- * Everything else (before the first section, after the last, trailing blocks)
- * goes into the About tab.
- *
- * Returns null when the recordMap has no root block content.
- */
-function buildTabSections(
-  recordMap: ExtendedRecordMap,
-  rootBlockId: string
-): {
-  aboutBlockIds: string[]
-  tabBlocks: Array<{
-    blockId: string
-    tabId: string
-    leaderBlockIds: string[]
-  }>
-} | null {
-  const rootBlock = getBlockValue(recordMap.block[rootBlockId]) as any
-  const content: string[] = rootBlock?.content ?? []
-  if (!content.length) return null
-
-  // Find all tab section ranges: [startPos, endPos, tabId]
-  const sectionRanges: Array<{
-    start: number
-    end: number
-    tabId: string
-  }> = []
-
-  for (let i = 0; i < content.length; i++) {
-    const blockType =
-      (getBlockValue(recordMap.block[content[i]!]) as any)?.type ?? ''
-    if (!isHeadingBlock(blockType)) continue
-    const isEvents = isEventsHeading(content[i]!, recordMap)
-
-    // Look ahead for the section's last block, stopping at another heading
-    let found: { pos: number; tabId: string } | null = null
-    for (let j = i + 1; j < content.length; j++) {
-      const jType =
-        (getBlockValue(recordMap.block[content[j]!]) as any)?.type ?? ''
-      if (isEvents && jType === 'table') {
-        found = { pos: j, tabId: EVENTS_TAB.id }
-        break
-      }
-      if (jType === 'collection_view') {
-        const tabInfo = getTabForCollectionBlock(content[j]!, recordMap)
-        if (tabInfo) found = { pos: j, tabId: tabInfo.id }
-        break // stop at first collection regardless
-      }
-      if (isHeadingBlock(jType)) break // intervening heading → not a section start
-    }
-
-    if (found) {
-      sectionRanges.push({ start: i, end: found.pos, tabId: found.tabId })
-      // Skip ahead past this section so we don't double-count inner headings
-      i = found.pos
-    }
-  }
-
-  if (!sectionRanges.length) return null
-
-  // Build a set of positions belonging to tab sections
-  const tabPositions = new Set<number>()
-  for (const r of sectionRanges) {
-    for (let k = r.start; k <= r.end; k++) tabPositions.add(k)
-  }
-
-  // About = all positions not in any tab section
-  const aboutBlockIds = content.filter((_, i) => !tabPositions.has(i))
-
-  // Tab sections: leaderBlockIds = heading + text before the last block
-  const tabBlocks = sectionRanges.map((r) => ({
-    blockId: content[r.end]!,
-    tabId: r.tabId,
-    leaderBlockIds: content.slice(r.start, r.end)
-  }))
-
-  return { aboutBlockIds, tabBlocks }
 }
 
 // -----------------------------------------------------------------------------
